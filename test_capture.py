@@ -5,6 +5,32 @@ from unittest.mock import Mock,patch
 from tempfile import TemporaryDirectory
 
 class CaptureTest(unittest.TestCase):
+    def test_loaded_local_save_recovers_day_without_day_log(self):
+        from campaigns import Session,apply_local_day,confirm_local_day
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'28.12.26-15.00.00-log.txt'
+            path.touch()
+            session=Session(path)
+            for line in ('[GameLoading] Start loading','[Config] StartInfo:','play: Local',
+                         'mySides: [0]','showLastDayMode: False','settings: { RandomSeed: 123 }',
+                         '[15:00:01.000] [GameLoading] All players ready','Continue phase players'):
+                session.feed(line)
+            self.assertTrue(session.can_prepare_local())
+            import campaigns
+            with patch.object(campaigns,'LOCAL_DAY',Path(tmp)/'local-day.json'):
+                confirm_local_day(session,4)
+                other=Session(path)
+                other.generation=session.generation
+                other.seed=session.seed
+                other.local=other.ready=other.normal=other.continued=True
+                other.ready_at=session.ready_at
+                apply_local_day(other)
+                self.assertEqual(other.day,4)
+                other.generation+=1
+                other.day=None
+                apply_local_day(other)
+                self.assertIsNone(other.day)
+
     def test_medals_from_hero_subclasses(self):
         from equipment import hero_medals
         a=Mock()

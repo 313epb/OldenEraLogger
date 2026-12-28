@@ -283,6 +283,15 @@ def prepare_local(monitor,s):
     while monitor.session is s and s.generation==generation and s.seed==seed and s.local and not s.network:
         if s.can_record():return True,hint
         if not s.can_prepare_local():break
+        if hint and s.continued and s.ready and not s.loading:
+            from fairplay import allowed
+            try:
+                day=integer(hint+152)
+                if 0<day<=1000 and game_seed(hint)==seed and allowed(hint):
+                    from campaigns import confirm_local_day
+                    confirm_local_day(s,day)
+                    return True,hint
+            except (OSError,ValueError,struct.error):pass
         if not hint and attempts<3 and time.monotonic()>=retry:
             attempts+=1
             try:hint=find(None,seed,preparing=True)
