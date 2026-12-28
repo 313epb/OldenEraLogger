@@ -63,6 +63,21 @@ def equipment(world,hero):
     except (OSError,ValueError,struct.error,IndexError):return None
 
 
+def hero_medals(hero):
+    import adventure as a
+    try:
+        container=a.q(hero+208)
+        if a.name(a.q(container))!='HeroSubClasses':return []
+        medals=[]
+        for skill in a.items(a.q(container+24),limit=20):
+            if a.name(a.q(skill))!='HeroSkill':continue
+            sid=a.string(a.q(skill+16))
+            if sid.startswith('skill_sub_class_') and a.integer(skill+24)>0 and a.read(skill+28,1)==b'\1':
+                medals.append([sid,1,[]])
+        return medals
+    except (OSError,ValueError,struct.error,IndexError):return []
+
+
 def hero_skills(hero):
     import adventure as a
     try:
@@ -80,7 +95,7 @@ def hero_skills(hero):
                 if a.integer(bonus+28)==2:
                     chosen.append(a.string(a.q(bonus+16)))
             rows.append([sid,level,chosen])
-        return rows
+        return rows+hero_medals(hero)
     except (OSError,ValueError,struct.error,IndexError):return None
 
 
@@ -135,7 +150,9 @@ def saved_dolls(path,mtime):
 def saved_skills(h):
     if 'skills' not in h:return None
     return [[s['sid'],s['level'],[b['sid'] for b in s['subSkills'] if b['status']==2]]
-            for s in h['skills']['list'] if s['level']>0]
+            for s in h['skills']['list'] if s['level']>0]+[
+            [s['sid'],1,[]] for s in h.get('subClasses',{}).get('subClassSkills',[])
+            if s.get('level',0)>0 and s.get('wasApplied') and s['sid'].startswith('skill_sub_class_')]
 
 
 def saved_equipment(seed,day,stamp,sid,identity=None):

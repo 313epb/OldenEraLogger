@@ -322,6 +322,7 @@ EN={
     'В записи нет данных о размере': 'Bank size not recorded',
     'Разведано · размер не определён': 'Scouted · Size unknown',
     'из 4': 'of 4',
+    'Медали': 'Medals',
     'Размер': 'Size',
     'Только свои точки': 'Your interactions only',
     'Сторона': 'Side',

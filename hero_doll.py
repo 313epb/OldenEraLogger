@@ -45,6 +45,38 @@ def skill_names():
     return result
 
 
+@lru_cache(maxsize=1)
+def medal_catalog():
+    from artifact_effects import clean
+    result={}
+    try:
+        from game_assets import z
+        path='DB/heroes_skills/skills/sub_class_skills.json'
+        for row in json.loads(z.read(path).decode('utf-8-sig'),strict=False)['array']:
+            sid=row['id']
+            desc=clean(labels().get(row['desc'],''))
+            bonuses=row['parametersPerLevel'][0]['bonuses']
+            # Strike and luck refer to separate ability and side buff definitions.
+            values={'skill_sub_class_5':[10],'skill_sub_class_12':[2]}.get(sid)
+            if values is None:
+                values=[]
+                for bonus in bonuses:
+                    value=bonus['parameters'][-1]
+                    if sid=='skill_sub_class_9':value=value.lstrip('-')
+                    if '%' in desc and not values:value=f'{float(value)*100:g}'
+                    values.append(value)
+            result[sid]=(labels().get(row['name'],sid),desc.format(*values))
+    except (ImportError,OSError,KeyError,IndexError,ValueError,RuntimeError):pass
+    return result
+
+
+def medal_rows(skills):
+    if not isinstance(skills,list):return []
+    ids=dict.fromkeys(r[0] for r in skills if isinstance(r,list) and len(r)==3
+                      and isinstance(r[0],str) and r[0].startswith('skill_sub_class_') and r[1]==1)
+    return [medal_catalog().get(sid,(sid,'')) for sid in ids]
+
+
 def skill_rows(skills):
     if not isinstance(skills,list):return []
     names=skill_names()
@@ -55,7 +87,7 @@ def skill_rows(skills):
         if not isinstance(row,list) or len(row)!=3:continue
         code,level,chosen=row
         if not isinstance(code,str) or not isinstance(level,int) or not 1<=level<=5:continue
-        if not isinstance(chosen,list):continue
+        if code.startswith('skill_sub_class_') or not isinstance(chosen,list):continue
         rows.append((title(code),level,[title(b) for b in chosen[:5] if isinstance(b,str)]))
     return rows
 
@@ -460,12 +492,26 @@ class Doll:
         count=sum(bool(x) for x in gear or ())
         step=16
         rows=skill_rows(skills)
+        medals=medal_rows(skills)
+        medal_height=0
+        if medals:
+            from tkinter.font import Font
+            font=Font(root=root,family='Segoe UI',size=-11)
+            def wrap(desc):
+                lines=['']
+                for word in desc.split():
+                    line=(lines[-1]+' '+word).strip()
+                    if font.measure(line)>248:lines.append(word)
+                    else:lines[-1]=line
+                return lines
+            medals=[(title,wrap(desc)) for title,desc in medals]
+            medal_height=24+sum(24+16*len(lines) for _,lines in medals)
         width=DOLL_WIDTH
         army=self.army
         stacks=list(army.items()) if isinstance(army,dict) else []
         army_height=30+max(1,(len(stacks)+1)//2)*32
         lines=sum(max(1,len(b)) for _,_,b in rows)
-        height=max(316+max(1,count)*step,66+(36+len(rows)*24+lines*16 if rows else 0)+army_height)
+        height=max(316+max(1,count)*step,66+medal_height+(36+len(rows)*24+lines*16 if rows else 0)+army_height)
         # Prefer an overlay within Logger so hover never depends on the window
         # manager raising a separate popup, including on secondary monitors.
         if not self.pinned:
@@ -571,7 +617,8 @@ class Doll:
             text(x+119,y,'—' if value is None else str(value),
                  DIM if value is None else '#ff9986' if value<0 else TEAL,13,'e',True)
         c.create_line(274,65,width-10,65,fill='#416077')
-        army_top=height-army_height if rows else 66
+        army_top=height-army_height if rows or medals else 66
+        y=66
         if rows:
             text(274,80,tr('Навыки'),GOLD,14,'w',True)
             text(width-10,80,tr('Выбранные бонусы'),TEAL,11,'e')
@@ -590,6 +637,17 @@ class Doll:
                     text(282,y+8,'◆' if bonus else '·',TEAL if bonus else DIM,10)
                     text(297,y+8,bonus or tr('Бонусы не выбраны'),TEAL if bonus else DIM,11,'w',limit=530)
                     y+=16
+        if medals:
+            text(274,y+12,tr('Медали'),GOLD,14,'w',True)
+            y+=24
+            for title,desc in medals:
+                c.create_oval(276,y+4,290,y+18,fill='#473d2c',outline=GOLD)
+                text(297,y+11,title,INK,12,'w',True,530)
+                y+=22
+                for line in desc:
+                    text(277,y+8,line,TEAL,11,'w',limit=530)
+                    y+=16
+                y+=2
         c.create_line(274,army_top,width-10,army_top,fill='#354e64')
         text(274,army_top+14,tr('Армия'),GOLD,14,'w',True)
         if not stacks:

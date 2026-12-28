@@ -39,6 +39,7 @@ def locate(d,w,h,cache):
 class Atlas:
     def __init__(self,d,w,h,folder):
         from adventure import integer,items,string
+        self.map_id=integer(d+232)
         x=locate(d,w,h,folder.parent/'map-session.json')
         self.roads=read(q(x+96)+32,w*h)
         objects=q(d+16)
@@ -160,6 +161,22 @@ class Atlas:
                 self.bank_sizes={**self.bank_sizes,key:value}
                 del self.bank_candidates[key]
 
+    def final_sizes(self):
+        from adventure import integer,string
+        from banks import variants,mark,size
+        sizes={}
+        for node,objects in self.by_node.items():
+            for oid,sid,p in objects:
+                if sid.removeprefix('custom_') not in variants():continue
+                try:
+                    if name(q(p))!='ObjEventBank' or integer(p+16)!=oid:continue
+                    config=string(q(p+24))
+                    if config.removeprefix('custom_')!=sid.removeprefix('custom_'):continue
+                    level=size(config,integer(p+56))
+                    if level:sizes[mark(node,sid)]=level
+                except (OSError,ValueError,struct.error):continue
+        return sizes
+
     def save(self,path,partial=False,guards=None):
         target=path.with_suffix('.map.json')
         tmp=target.with_suffix('.tmp')
@@ -181,6 +198,7 @@ def track(d,path,state,latest,stop,journal):
         side=player_index(q(d+32))
         atlas=Atlas(d,state['w'],state['h'],path.parent)
         atlas.bank_sizes=latest[1]
+        if len(latest)>2:latest[2]=atlas
         previous_map=path.with_suffix('.map.json')
         saved_objects=[]
         if previous_map.exists():

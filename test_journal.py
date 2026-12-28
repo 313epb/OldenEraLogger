@@ -332,6 +332,32 @@ class LoggerTests(unittest.TestCase):
             self.assertEqual(banks.inspect_bank(100,2),2)
             self.assertEqual([banks.size('dragon_utopia',v) for v in banks.variants()['dragon_utopia']],[1,2,3,4])
 
+    def test_saved_medals_are_separate_from_skills(self):
+        from equipment import saved_skills
+        from hero_doll import medal_rows,skill_rows
+        from unittest.mock import patch
+        chosen=[dict(sid='skill_sub_class_'+str(i),level=1,wasApplied=i!=3) for i in (13,1,3)]
+        skills=saved_skills(dict(skills=dict(list=[]),subClasses=dict(subClassSkills=chosen)))
+        self.assertEqual(skill_rows(skills),[])
+        catalog={'skill_sub_class_13':('A','effect A'),'skill_sub_class_1':('B','effect B')}
+        with patch('hero_doll.medal_catalog',return_value=catalog):
+            self.assertEqual(medal_rows(skills),list(catalog.values()))
+
+    def test_final_sizes_preserve_history(self):
+        from banks import save_final_sizes
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'match.jsonl'
+            atlas=path.with_suffix('.map.json')
+            atlas.write_text('{"objects":[[10,"ritual_pyre",null,null]]}')
+            sizes={'10:ritual_pyre':2,'15:dragon_utopia':4}
+            save_final_sizes(path,sizes)
+            save_final_sizes(path,{'10:ritual_pyre':1})
+            data=json.loads(atlas.read_bytes())
+            self.assertEqual(data['final_sizes'],sizes)
+            self.assertEqual(len(data['objects']),1)
+
     def test_only_selected_banks(self):
         from banks import visible_sizes
         self.assertEqual(visible_sizes([{'banks':{'1:black_tower':1,'2:ritual_pyre':3}}],1),
@@ -459,7 +485,10 @@ class LoggerTests(unittest.TestCase):
                 self.assertTrue(allowed(100))
                 for field,val in [(416,0),(724,2),(732,0),(932,0),(936,1),(1196,1),(1216,43),(520,1)]:
                     with patch.dict(values,{field:val}):self.assertFalse(allowed(100))
-            for field in (416,520,936,1196):
+            with patch.dict(values,{1196:1}):
+                self.assertTrue(allowed(100))
+                require_play(100)
+            for field in (416,520,936):
                 with patch.dict(values,{field:1}):
                     self.assertFalse(allowed(100))
                     with self.assertRaises(SystemExit):require_play(100)
