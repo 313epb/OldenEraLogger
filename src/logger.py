@@ -563,6 +563,7 @@ class App:
     def reselect_row(self,event):
         # A click on the selected row after a manual tab change does not
         # generate TreeviewSelect. Ignore expansion arrows and empty space.
+        if event.state & 0x0001:return
         node=self.tree.identify_row(event.y)
         if not node or node!=self.selected_node or node not in self.contexts:return
         if 'indicator' in self.tree.identify_element(event.x,event.y):return
@@ -575,7 +576,7 @@ class App:
 
     def tree_select(self,event=None):
         sel=self.tree.selection()
-        if not sel or sel[0]==self.selected_node or sel[0] not in self.contexts:return
+        if len(sel)!=1 or sel[0]==self.selected_node or sel[0] not in self.contexts:return
         node=sel[0]
         self.follow=False
         if node in self.sidebar_map:
@@ -593,25 +594,34 @@ class App:
     def remove_selected(self,event=None):
         selected=self.tree.selection()
         if not selected:return
-        if selected[0] in self.sidebar_map:self.delete_battle()
-        elif selected[0] in self.scouting.nodes:self.scouting.delete()
+        battles=[node for node in selected if node in self.sidebar_map]
+        days=[node for node in selected if node in self.scouting.nodes]
+        if battles and days:
+            messagebox.showinfo(tr('Архив'),tr('Выберите только дни или только бои.'),parent=self.w)
+        elif battles:self.delete_battle()
+        elif days:self.scouting.delete()
         else:messagebox.showinfo(tr('Архив'),tr('Выберите конкретный бой для удаления.'),parent=self.w)
 
     def delete_battle(self,event=None):
         selected=self.tree.selection()
-        d=self.sidebar_map.get(selected[0]) if selected else None
-        if not d:
+        battles=list(dict.fromkeys(self.sidebar_map[node] for node in selected if node in self.sidebar_map))
+        if not battles:
             self.status.config(text=tr('Выберите бой в списке'));return
-        def recording():
+        def recording(d):
             return self.proc is not None and (d==self.watching or
                 (self.process_key and metadata(d).get('key')==self.process_key))
-        if recording():
+        if any(recording(d) for d in battles):
             self.status.config(text=tr('Этот бой ещё записывается'));return
+        d=battles[0]
         title=self.tree.item(selected[0],'text')
-        if not messagebox.askyesno(tr('Удалить бой?'),f"{display_title(metadata(d)['title'])} {tr('· День')} {metadata(d)['day']} · {title}\n{d.name}\n\n{tr('Переместить бой в корзину Logger? Его можно восстановить.')}",parent=self.w,default='no'):return
-        if recording() or d not in self.dirs:return
+        prompt=(f"{display_title(metadata(d)['title'])} {tr('· День')} {metadata(d)['day']} · {title}\n{d.name}"
+                if len(battles)==1 else f"{tr('Выбранных боёв:')} {len(battles)}")
+        prompt+=f"\n\n{tr('Переместить бой в корзину Logger? Его можно восстановить.')}"
+        if not messagebox.askyesno(tr('Удалить бой?'),prompt,parent=self.w,default='no'):return
+        if any(recording(d) or d not in self.dirs for d in battles):return
         index=self.dirs.index(d)
-        if not self.move_battle(d,d.parent/'Trash'):return
+        moved=[d for d in battles if self.move_battle(d,d.parent/'Trash')]
+        if not moved:return
         self.stop()
         key=self.selection_key
         self.scan()

@@ -396,7 +396,7 @@ class Scouting:
         archive.pack(fill='both',expand=True,padx=6)
         inner=tk.Frame(archive,bg=PANEL)
         inner.pack(fill='both',expand=True,padx=6,pady=6)
-        self.tree=ttk.Treeview(inner,style='Inset.Treeview',show='tree',selectmode='browse')
+        self.tree=ttk.Treeview(inner,style='Inset.Treeview',show='tree',selectmode='extended')
         self.tree.column('#0',width=225,minwidth=150)
         self.game_font=Font(root=self.tree,family='Segoe UI',size=9,weight='bold')
         self.tree.tag_configure('game',foreground=GOLD,font=self.game_font)
@@ -690,23 +690,25 @@ class Scouting:
 
     def choose(self,event=None):
         sel=self.tree.selection()
-        if not sel or sel[0] not in self.nodes:return
+        if len(sel)!=1 or sel[0] not in self.nodes:return
         p,n=self.nodes[sel[0]][0]
         if (p,n)!=(self.path,self.day):
             self.load(p,n,select=False)
 
     def delete(self,event=None):
         sel=self.tree.selection()
-        if not sel or sel[0] not in self.nodes:return
-        rows=self.nodes[sel[0]]
-        if any(p==self.active_path and n==max(self.library.index[p]['days']) for p,n in rows):
+        rows=list(dict.fromkeys(row for node in sel for row in self.nodes.get(node,())))
+        if not rows:return
+        if any(p==self.active_path and n==max(self.library_for(p).index[p]['days']) for p,n in rows):
             messagebox.showinfo(tr('Разбежка'),tr('Идёт запись этого дня. Сначала остановите запись.'),parent=self.parent)
             return
-        title=self.tree.item(sel[0],'text')
+        title=self.tree.item(sel[0],'text') if len(sel)==1 else tr('Выбранные дни')
         if not messagebox.askyesno(tr('Удалить разбежку?'),f'{title} {tr('· дней в корзину:')} {len(rows)}\n\n{tr('Записи боёв и сохранения игры останутся на месте.')}',parent=self.parent,default='no'):return
-        p,n=rows[0]
-        library=self.library_for(p)
-        library.discard(library.index[p]['time']+' · '+title,rows)
+        for library in (self.library,self.imports):
+            subset=[(p,n) for p,n in rows if self.library_for(p) is library]
+            if subset:
+                p=subset[0][0]
+                library.discard(library.index[p]['time']+' · '+title,subset)
         self.refresh()
 
     def restore_menu(self):
