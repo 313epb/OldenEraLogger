@@ -5,6 +5,56 @@ from unittest.mock import Mock,patch
 from tempfile import TemporaryDirectory
 
 class CaptureTest(unittest.TestCase):
+    def test_medals_from_hero_subclasses(self):
+        from equipment import hero_medals
+        a=Mock()
+        a.q.side_effect={208:400,400:401,424:500,600:601,616:700,800:601,816:900}.__getitem__
+        a.name.side_effect={401:'HeroSubClasses',601:'HeroSkill'}.__getitem__
+        a.items.return_value=[600,800]
+        a.integer.return_value=1
+        a.string.side_effect={700:'skill_sub_class_13',900:'skill_sub_class_1'}.__getitem__
+        a.read.side_effect=lambda n,size:b'\1' if n==628 else b'\0'
+        with patch.dict(sys.modules,{'adventure':a}):
+            self.assertEqual(hero_medals(0),[['skill_sub_class_13',1,[]]])
+
+    def test_final_map_requires_same_session_and_world(self):
+        from threading import Event
+        spec=importlib.util.spec_from_file_location('test_adventure',Path(__file__).with_name('adventure.py'))
+        with patch.dict(sys.modules,{'oe_log':Mock(pid=1),'fairplay':Mock()}),patch('banks.save_final_sizes') as save:
+            a=importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(a)
+            a.network_owner=lambda:0
+            a.integer=lambda addr:34
+            worker=Mock()
+            worker.is_alive.return_value=False
+            session=Mock(side=0,generation=1,ready_at=100,seed='123')
+            monitor=Mock(session=session)
+            for winner,map_id,changed in [(None,34,False),(1,35,False),(1,34,True),(0,34,False)]:
+                session.winner=winner
+                atlas=Mock(map_id=map_id)
+                atlas.final_sizes.return_value={'1:dragon_utopia':3}
+                with patch.object(a.time,'sleep'),a.finish_map(monitor,session,1,'file',[None,{},atlas],Event()) as workers:
+                    workers.append(worker)
+                    if changed:session.generation+=1
+                if winner!=0:atlas.final_sizes.assert_not_called()
+            save.assert_called_once_with('file',{'1:dragon_utopia':3})
+
+    def test_network_result_requires_winner(self):
+        from campaigns import Session
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'21.12.26-12.00.00-log.txt'
+            for winner in (-1,0,1):
+                path.write_text('play: Net\nmySides: [0]\nshowLastDayMode: False\n'
+                    'settings: { RandomSeed: 123 }\n[12:00:01.100] [GameLoading] All players ready\n'
+                    'Start new day: 1\n'
+                    f'[BhSession] OnGameEnded.TypeEndGame: PlayerLeave.WinnerIndex: {winner}.\n')
+                session=Session(path)
+                session.refresh()
+                self.assertEqual(session.winner,winner if winner>=0 else None)
+                self.assertFalse(session.can_record())
+                session.feed('[GameLoading] Start loading')
+                self.assertIsNone(session.winner)
+
     def test_first_world_search_with_allocator_pages(self):
         spec=importlib.util.spec_from_file_location('test_adventure',Path(__file__).with_name('adventure.py'))
         with patch.dict(sys.modules,{'oe_log':Mock(pid=1)}):

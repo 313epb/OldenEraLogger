@@ -2,6 +2,7 @@ from app_paths import DATA, APP
 """Read the local player's adventure state. Run in a separate capture process."""
 import json, struct, time, threading
 from landmarks import track
+from contextlib import contextmanager
 from scout_journal import Journal,encode,resume_snapshot,same_snapshot
 from pathlib import Path
 from oe_log import read,q,name,meta,heap_regions,pid
@@ -292,6 +293,38 @@ def prepare_local(monitor,s):
         monitor.read()
     return False,None
 
+@contextmanager
+def finish_map(monitor,s,d,path,latest,stop):
+    from fairplay import allowed
+    owner=network_owner()
+    seed,generation,start=s.seed,s.generation,s.ready_at
+    workers=[]
+    try:
+        yield workers
+    finally:
+        stop.set()
+        if owner is not None and workers and latest[2] is not None:
+            try:
+                # The side status may change just before the result reaches the log.
+                workers[0].join(timeout=1)
+                for _ in range(12):
+                    monitor.read()
+                    if monitor.session is not s or s.generation!=generation or s.winner is not None:break
+                    time.sleep(.05)
+                def confirmed():
+                    return (monitor.session is s and s.generation==generation and s.ready_at==start
+                            and s.side==owner and s.seed==seed and s.winner is not None
+                            and allowed(d,finished=s) and integer(d+232)==latest[2].map_id)
+                if not workers[0].is_alive() and confirmed():
+                    sizes=latest[2].final_sizes()
+                    monitor.read()
+                    if sizes and confirmed():
+                        from banks import save_final_sizes
+                        save_final_sizes(path,sizes)
+            except (OSError,ValueError,struct.error) as exc:
+                (path.parent.parent/'map-error.txt').write_text(str(exc),encoding='utf8')
+
+
 def record_session(resume=None):
     ROOT.mkdir(parents=True,exist_ok=True)
     monitor=Monitor()
@@ -315,7 +348,7 @@ def record_session(resume=None):
     if not d and owner is not None:raise SystemExit(24)
     require_play(d)
     path=ROOT/(time.strftime('%Y%m%d-%H%M%S')+f'-{time.time_ns()%1000000000:09}.jsonl')
-    latest=[None,{}]
+    latest=[None,{},None]
     stop=threading.Event()
     last=None
     seen=set()
@@ -362,7 +395,7 @@ def record_session(resume=None):
         except (OSError,ValueError,KeyError,IndexError,struct.error):pass
     require_play(d)
     threading.Thread(target=locate_hero_manager,args=(d,),daemon=True).start()
-    with path.open(mode,encoding='utf8',newline='\n') as out:
+    with path.open(mode,encoding='utf8',newline='\n') as out, finish_map(monitor,s,d,path,latest,stop) as workers:
         journal=Journal(out)
         tracking=False
         if restored:journal.restore_guards(guards)
@@ -412,7 +445,9 @@ def record_session(resume=None):
                 seen=now
             if not tracking:
                 if latest[0] is None:latest[0]=(seen,time.time())
-                threading.Thread(target=track,args=(d,path,state,latest,stop,journal),daemon=True).start()
+                worker=threading.Thread(target=track,args=(d,path,state,latest,stop,journal),daemon=True)
+                worker.start()
+                workers.append(worker)
                 tracking=True
                 if not state['battle']:
                     def warm():

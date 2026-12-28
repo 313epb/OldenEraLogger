@@ -769,6 +769,7 @@ class Scouting:
         if not same or mapstamp!=self.mapstamp:
             atlas=unpack_payload(json.loads(path.with_suffix('.map.json').read_bytes())) if mapstamp else {}
             self.objects=atlas.get('objects',[])
+            self.final_sizes=atlas.get('final_sizes',{}) if self.records[0].get('multiplayer') else {}
             self.visits=atlas.get('visits')
             self.stock=atlas.get('stock',{})
             self.mirrored=set(atlas.get('mirrored',[]))
@@ -901,6 +902,12 @@ class Scouting:
                          for k,history in self.stock.items()}
         from banks import visible_sizes
         self.bank_sizes=visible_sizes(self.records,end)
+        if self.final_sizes:
+            from banks import mark
+            for node,sid,_,_ in self.visible:
+                key=mark(node,sid)
+                if not self.bank_sizes.get(key) and self.final_sizes.get(key) in (1,2,3,4):
+                    self.bank_sizes[key]=self.final_sizes[key]
         self.guards={g['node']:g for g in self.guard_log or ()
                      if g['node'] in self.seen and g['start']<=stamp
                      and (g.get('end') is None or g['end']>stamp)}

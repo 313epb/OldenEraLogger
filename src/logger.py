@@ -1416,7 +1416,8 @@ class App:
                     status.config(text=tr('Загрузка · подготовка записи'))
                 return
             if self.auto and (not session or not session.can_record()):
-                self.stop_adventure()
+                # Let the bound worker finish the post-match map before exiting.
+                if not session or session.winner is None:self.stop_adventure()
                 self.halt()
                 active=None
                 if session and session.loading:

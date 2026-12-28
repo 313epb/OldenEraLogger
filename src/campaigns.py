@@ -22,6 +22,7 @@ class Session:
         self.points=[]
         self.net_mode=self.ready=self.normal=False
         self.ready_at=None
+        self.winner=None
         self.pending_point=0
         self.point_stamp=None
         self.point_file=None
@@ -41,6 +42,13 @@ class Session:
             if self.prev.startswith('23:') and now.startswith('00:'):
                 self.date+=dt.timedelta(days=1)
             self.prev=now
+        if self.net_mode and '[BhSession] OnGameEnded.TypeEndGame:' in line:
+            result=re.search(r'OnGameEnded\.TypeEndGame: (?!None\.)\w+\.WinnerIndex: (\d+)\.$',line)
+            if result and self.can_log_points() and self.ready_at is not None:
+                self.winner=int(result[1])
+            self.normal=False
+            self.active=self.battle_ticket=None
+            return
         if '[Config] StartInfo:' in line:
             self.generation+=1
             self.clear()
@@ -198,6 +206,9 @@ class Session:
                 line=raw.lstrip()
                 if line.startswith(b'\xef\xbb\xbf'):line=line[3:].lstrip()
                 if self.net_mode:
+                    if b'[BhSession] OnGameEnded.TypeEndGame:' in line:
+                        self.feed(line.decode('utf8',errors='replace').strip())
+                        continue
                     if b'[SessionWorld] Complete interaction hero and object,' in line:
                         self.feed(line.decode('utf8',errors='replace').strip())
                     if self.pending_point or b'Complete interaction hero and object,' in line:

@@ -94,6 +94,17 @@ def visited_empty(ptr,side):
 def mark(node,sid):
     return str(node)+':'+sid
 
+def save_final_sizes(path,sizes):
+    target=path.with_suffix('.map.json')
+    # Preserve the compressed atlas and its original exploration timestamps.
+    data=json.loads(target.read_bytes())
+    if 'final_sizes' in data:return
+    data['final_sizes']=sizes
+    tmp=target.with_suffix('.final.tmp')
+    tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
+    tmp.replace(target)
+
+
 def visible_sizes(records,end):
     if not end:return {}
     return {key:value for key,value in records[end-1].get('banks',{}).items()
