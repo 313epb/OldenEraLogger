@@ -6,6 +6,7 @@ from pathlib import Path
 from functools import lru_cache
 LOGS=Path.home()/'AppData/LocalLow/Unfrozen/HeroesOldenEra/Logs/General'
 INDEX=DATA/'outputs'/'session-index'
+LOCAL_DAY=DATA/'outputs'/'local-day.json'
 PREFIXES=(b'play: ',b'title: ',b'mySides:',b'sides:')
 class Session:
     def __init__(self,file):
@@ -20,7 +21,7 @@ class Session:
     def clear(self):
         self.battle_ticket=None
         self.points=[]
-        self.net_mode=self.ready=self.normal=False
+        self.net_mode=self.ready=self.normal=self.continued=False
         self.ready_at=None
         self.winner=None
         self.pending_point=0
@@ -62,6 +63,8 @@ class Session:
             self.ready=True
             if stamp and self.ready_at is None:
                 self.ready_at=dt.datetime.fromisoformat(self.date.isoformat()+"T"+self.prev).timestamp()
+        if 'Continue phase players' in line and self.local and self.ready:
+            self.continued=True
         if line.startswith('showLastDayMode:'):
             self.normal=line=='showLastDayMode: False'
         if line.startswith('play: '):
@@ -219,7 +222,7 @@ class Session:
                         self.active=self.battle_ticket=None
                 if not (line.startswith(PREFIXES) or line.startswith(b'showLastDayMode:') or b'ModeBattle.' in line or b'Battle simulation imInBattle:' in line or
                         b'Start new day:' in line or b'RandomSeed:' in line or
-                        b'[Config] StartInfo:' in line or b'[GameLoading]' in line):
+                        b'[Config] StartInfo:' in line or b'[GameLoading]' in line or b'Continue phase players' in line):
                     if line.startswith((b'[23:',b'[00:')):
                         hour=line[1:4].decode()
                         if hour=='00:' and self.prev.startswith('23:'):
@@ -260,7 +263,25 @@ class Monitor:
         latest=Path(latest.path)
         if not self.session or latest!=self.session.file:self.session=Session(latest)
         self.session.refresh()
+        apply_local_day(self.session)
         return self.session.active
+
+def confirm_local_day(session,day):
+    marker=dict(file=session.file.name,generation=session.generation,seed=session.seed,
+                ready_at=session.ready_at,day=day)
+    LOCAL_DAY.parent.mkdir(parents=True,exist_ok=True)
+    LOCAL_DAY.write_text(json.dumps(marker),encoding='utf8')
+    session.day=day
+
+def apply_local_day(session):
+    if not session or not session.local or not session.continued or session.day or session.loading:return
+    try:
+        marker=json.loads(LOCAL_DAY.read_text(encoding='utf8'))
+        if (marker.get('file')==session.file.name and marker.get('generation')==session.generation
+                and marker.get('seed')==session.seed and marker.get('ready_at')==session.ready_at
+                and type(marker.get('day')) is int and 0<marker['day']<=1000):
+            session.day=marker['day']
+    except (OSError,ValueError,TypeError):pass
 
 def save_meta(folder,info):
     path=folder/'session.json'
