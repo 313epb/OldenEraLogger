@@ -24,7 +24,7 @@ def game_heading(meta):
     key=meta.get('key','')
     if key and 'heroSid' not in meta:
         meta={**recorded_players(key.partition('@')[0]).get(key,{}),**meta}
-    title='JC' if meta['title']=='Jebus Cross' else meta['title']
+    title=meta['title']
     hero=meta.get('heroSid')
     from factions import archive_heading
     fac=faction(meta.get('fractionSid')) or hero_faction(hero)

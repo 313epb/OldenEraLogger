@@ -668,7 +668,9 @@ class Scouting:
                 entries=[(d,m) for d,m in getattr(self,'entries',[]) if (d.parent==DATA/'Imports'/'Battles')==(library is self.imports)]
                 faction,hero=library.game_info(game[:2],entries)
                 heading=archive_heading(title,faction,hero,labels())
-                if len(sides[game])>1:heading=f'{display_title(title)} {tr('· Игроков')} {len(sides[game])}'
+                if len(sides[game])>1:
+                    from factions import template_code
+                    heading=f'{display_title(template_code(title))} {tr('· Игроков')} {len(sides[game])}'
                 g=tree.insert('','end',image=self.emblems.get(faction) or '',text=' '+heading,open=True,tags=('game',))
                 games[game]=g
                 self.nodes[g]=[]
