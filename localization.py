@@ -403,6 +403,7 @@ EN={
     'Экипировка в записи': 'Recorded equipment',
     'из 3 · в записи': 'of 3 · recorded',
     'Разбежка ·': 'Adventure ·',
+    'Боёвка ·': 'Battle ·',
     'Нет данных в записи': 'No recorded data',
     'Нет заклинаний': 'No spells',
     'Боевые': 'Combat',

@@ -444,7 +444,7 @@ class Doll:
         self.key=key
         self.timer=self.parent.after(120,lambda:self.show(sid,hero.get('equipment'),seed,day,stamp,identity))
 
-    def open_snapshot(self,data,network=False):
+    def open_snapshot(self,data,network=False,source=None):
         from datetime import datetime
         hero,seed,day,stamp,identity=data
         self.hide()
@@ -453,7 +453,7 @@ class Doll:
         self.army=hero.get('army')
         self.stats=hero.get('stats')
         self.key=(hero.get('skills'),gear,hero.get('preset'))
-        self.title=f"{tr('Разбежка ·')} {labels().get(sid,sid)} {tr('· День')} {day} · {datetime.fromtimestamp(stamp):%H:%M:%S}"
+        self.title=f"{source or tr('Разбежка ·')} {labels().get(sid,sid)} {tr('· День')} {day} · {datetime.fromtimestamp(stamp):%H:%M:%S}"
         self.show(sid,gear,seed,day,stamp,identity,allow_save=not network)
 
     def show(self,sid,gear,seed,day,stamp,identity,allow_save=True):

@@ -198,10 +198,13 @@ class App:
         header=line(left)
         header.pack(fill='x',padx=16,pady=(8,0))
         self.laws=Laws(header,button)
-        from hero_doll import SpellBook,icon_button
+        from hero_doll import SpellBook,Doll,icon_button
         self.battle_book=SpellBook(header,self.scouting.icons)
         self.book_button=icon_button(button(header,tr('Книга магии'),self.toggle_battle_book),True)
         self.book_button.config(state='disabled')
+        self.battle_doll=Doll(self.w,self.scouting.icons,pinned=True)
+        self.doll_button=icon_button(button(header,tr('Кукла'),self.toggle_battle_doll,GOLD),False)
+        self.doll_button.config(state='disabled')
         self.book_button.bind('<Unmap>',lambda e:self.battle_book.hide(),add='+')
         if self.w.winfo_screenwidth()<980:
             self.battle_book.before_open=self.laws.hide
@@ -272,6 +275,7 @@ class App:
     def section_changed(self,event):
         if self.sections.index('current')==0:
             if self.playing:self.stop()
+            self.battle_doll.hide()
             self.scouting.refresh()
         else:
             self.scouting.stop()
@@ -759,6 +763,7 @@ class App:
         self.dirs=list(rows)
         self.scouting.refresh(force=True)
     def load(self,d,initial=False,live=False):
+        self.battle_doll.hide()
         r=Replay(d)
         if not r.frames:
             self.status.config(text=tr('Ещё нет снимков'));return
@@ -832,6 +837,19 @@ class App:
         self.battle_book.show(self.battle_book_data())
         if self.battle_book.window:self.battle_book.tabs.select(1)
 
+    def toggle_battle_doll(self):
+        if self.battle_doll.win:return self.battle_doll.hide()
+        data=self.battle_hero()
+        if not data:return
+        self.stop()
+        self.scouting.doll.hide()
+        self.laws.hide()
+        if self.w.winfo_screenwidth()<980:self.battle_book.hide()
+        hero,seed,day,stamp,identity=data
+        network=bool(metadata(self.r.folder).get('multiplayer'))
+        self.battle_doll.open_snapshot((dict(hero,sid=hero['hero']),seed,day,stamp or time.time(),identity),
+                                       network,source=tr('Боёвка ·'))
+
     def battle_hero(self):
         if not self.r or not self.selection_key:return
         hero=(self.f.get('heroes') or [None])[0]
@@ -866,6 +884,7 @@ class App:
         r=self.r;f=self.f=r.frame(self.idx)
         self.laws.update(f.get('laws'))
         self.book_button.config(state='normal' if (f.get('heroes') or [None])[0] else 'disabled')
+        self.doll_button.config(state='normal' if (f.get('heroes') or [None])[0] else 'disabled')
         if self.battle_book.window:self.battle_book.show(self.battle_book_data())
         self.tab_hint()
         self.units={u['uid']:u for u in f['units']}
